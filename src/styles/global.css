@@ -150,3 +150,21 @@ textarea {
   clip: rect(1px, 1px, 1px, 1px);
   word-wrap: normal !important;
 }
+
+/* hello-elementor's skip link: hidden until it takes keyboard focus. */
+.skip-link.screen-reader-text:focus {
+  clip: auto !important;
+  width: auto;
+  height: auto;
+  top: 5px;
+  left: 5px;
+  z-index: 100000;
+  display: block;
+  padding: 15px 23px 14px;
+  background: #f1f1f1;
+  color: #21759b;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: normal;
+  text-decoration: none;
+}
