@@ -97,6 +97,18 @@ for (const f of walk(dist)) {
     }
   }
 
+  // One H1, and it opens the outline: a subheading above it (the home page's
+  // "Since 1976" eyebrow was an <h2>) makes the page start mid-outline.
+  const h1s = (html.match(/<h1\b/gi) || []).length;
+  if (h1s !== 1) fails.push([rel, `${h1s} <h1> elements; expected exactly 1`]);
+  const firstHeading = html.match(/<h([1-6])\b/i);
+  if (firstHeading && firstHeading[1] !== '1') {
+    fails.push([rel, `first heading is <h${firstHeading[1]}>, before the <h1>`]);
+  }
+  // A <main> inside another <main> is invalid and gives two main landmarks.
+  const mains = (html.match(/<main\b/gi) || []).length;
+  if (mains !== 1) fails.push([rel, `${mains} <main> elements; expected exactly 1`]);
+
   for (const img of html.matchAll(/<img\b[^>]*>/gi)) {
     const tag = img[0];
     // Three cases, and they are not the same thing. `alt="text"` is described;
