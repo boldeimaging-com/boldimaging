@@ -68,11 +68,17 @@ for (const f of walk(dist)) {
 
   const origin = canonicalOrigin(html);
   const hasNoindex = /<meta[^>]+name=["']robots["'][^>]+content=["'][^"']*noindex/i.test(html);
-  if (origin) {
+  if (rel === '404.html') {
+    // Served at every missing address, in both modes: it must be noindex and
+    // must not name a canonical (a canonical of /404/ is not the requested URL).
+    if (!hasNoindex) fails.push([rel, '404 page is not noindex']);
+    if (origin) fails.push([rel, `404 page emits a canonical (${origin})`]);
+    if (/property=["']og:url["']/i.test(html)) fails.push([rel, '404 page emits og:url']);
+  } else if (origin) {
     origins.add(origin);
     productionPages++;
     if (!PROD.test(origin)) fails.push([rel, `canonical ${origin} is not the production origin`]);
-    if (hasNoindex && rel !== '404.html') fails.push([rel, 'production page carries noindex']);
+    if (hasNoindex) fails.push([rel, 'production page carries noindex']);
   } else {
     previewPages++;
     if (!hasNoindex) fails.push([rel, 'no canonical (preview) but no noindex meta']);
