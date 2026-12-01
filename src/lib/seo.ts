@@ -57,3 +57,14 @@ export function describeListing(what: string): string {
       `Mississauga since 1976. Interior and exterior signage, coast to coast.`,
   );
 }
+
+/**
+ * "<Entry> | BolDe Imaging, Mississauga" for an Our Work entry, so the title
+ * names the place a searcher is looking in. Mississauga is the head office
+ * address in the footer and the JSON-LD. Entries whose own name is already
+ * long drop the city rather than run past the ~65 characters Google shows.
+ */
+export function pageTitle(name: string): string {
+  const withCity = `${name.trim()} | BolDe Imaging, Mississauga`;
+  return withCity.length <= 65 ? withCity : `${name.trim()} | BolDe Imaging`;
+}
