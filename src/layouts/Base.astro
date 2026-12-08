@@ -45,8 +45,10 @@ const path = Astro.url.pathname;
     <meta name="msapplication-TileImage" content={media('2021/04/cropped-Bolde_logo_for_golf_revised_white-270x270.png')} />
   </head>
   <body class={bodyClass}>
+    {/* The live WordPress theme's skip link, carried over (WCAG 2.4.1). */}
+    <a class="skip-link screen-reader-text" href="#content">Skip to content</a>
     <Header path={path} />
-    <main>
+    <main id="content">
       <slot />
     </main>
     <Footer path={path} />

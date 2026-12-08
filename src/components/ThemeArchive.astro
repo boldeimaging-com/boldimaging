@@ -7,13 +7,17 @@
 // `h1.entry-title { display: var(--page-title-display) }` has no value to
 // resolve outside the Elementor templates, so the theme's own layout stands.
 // Reproduced as-is rather than "fixed".
+//
+// The shell is a <div>, not the theme's <main>: Base.astro already wraps every
+// page in <main id="content">, and a <main> nested in another is invalid HTML
+// that leaves assistive tech with two main landmarks.
 interface Props {
   heading?: string;
 }
 const { heading } = Astro.props as Props;
 ---
 
-<main class="site-main" id="content">
+<div class="site-main">
   <div class="page-header">
     <h1 class="entry-title">
       {heading ? heading : <slot name="heading" />}
@@ -22,7 +26,7 @@ const { heading } = Astro.props as Props;
   <div class="page-content">
     <slot />
   </div>
-</main>
+</div>
 
 <style>
   /* hello-elementor's container ladder, verbatim (theme.css). */
