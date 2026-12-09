@@ -1,0 +1,209 @@
+---
+// /admin/uploads/ — every batch sent through /ftp/, newest first, with a
+// download button per file. The buttons make a fresh link on each click
+// (see ./file/[id].ts), so files stay reachable after the emailed links
+// expire, or if the email never arrived.
+import Admin from '../../../layouts/Admin.astro';
+import { isSignedIn } from '../../../lib/admin-auth';
+import { listUploads, PAGE_SIZE, type UploadBatch } from '../../../lib/upload-log';
+
+export const prerender = false;
+
+if (!isSignedIn(Astro.cookies)) return Astro.redirect('/admin/?err=Please+sign+in.', 303);
+
+const page = Math.max(1, Number(Astro.url.searchParams.get('page')) || 1);
+
+let batches: UploadBatch[] = [];
+let hasMore = false;
+let loadError: string | null = null;
+try {
+  ({ batches, hasMore } = await listUploads(page));
+} catch (e) {
+  loadError = e instanceof Error ? e.message : String(e);
+}
+
+const when = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Toronto',
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
+const size = (bytes: number) =>
+  bytes >= 1024 * 1024
+    ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+const emailLabel: Record<UploadBatch['deliveryStatus'], string> = {
+  sent: 'Email sent',
+  failed: 'Email failed',
+  pending: 'Email not sent',
+  unconfigured: 'Email not set up',
+};
+---
+
+<Admin title="File uploads" signedIn={true} active="uploads">
+  <p class="hint intro">
+    Everything customers have sent through the <a href="/ftp/">File Upload</a> page. Download makes a fresh
+    link each time, so files are always here even after the emailed links expire.
+  </p>
+
+  {loadError && <p class="flash flash--err">Could not read the uploads: {loadError}</p>}
+
+  {!loadError && batches.length === 0 && <p class="card">No files have been uploaded yet.</p>}
+
+  {
+    batches.map((b) => {
+      const missing = b.fileCount - b.files.length;
+      return (
+        <article class="card batch">
+          <header class="batch__head">
+            <div>
+              <h2>{b.task}</h2>
+              <p class="meta">
+                {b.fullName} · <a href={`mailto:${b.email}`}>{b.email}</a>
+              </p>
+              <p class="meta">
+                {when.format(b.createdAt)} · for {b.rep}
+              </p>
+            </div>
+            <div class="chips">
+              {b.uploadStatus !== 'stored' && (
+                <span class="chip chip--bad">{b.uploadStatus === 'failed' ? 'Upload failed' : 'Upload incomplete'}</span>
+              )}
+              <span class={`chip ${b.deliveryStatus === 'sent' ? 'chip--ok' : 'chip--bad'}`}>
+                {emailLabel[b.deliveryStatus]}
+              </span>
+            </div>
+          </header>
+
+          {b.message && <p class="message">{b.message}</p>}
+
+          {b.files.length > 0 && (
+            <ul class="files">
+              {b.files.map((f) => (
+                <li>
+                  <span class="files__name">{f.name}</span>
+                  <span class="files__size">{size(f.bytes)}</span>
+                  <a class="button" href={`/admin/uploads/file/${f.id}/`}>
+                    Download
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {missing > 0 && (
+            <p class="flash flash--err">
+              {missing} of {b.fileCount} files did not arrive. Ask the customer to send{' '}
+              {missing === 1 ? 'it' : 'them'} again.
+            </p>
+          )}
+          {b.uploadError && <p class="error">Upload error: {b.uploadError}</p>}
+          {b.deliveryError && <p class="error">Email error: {b.deliveryError}</p>}
+        </article>
+      );
+    })
+  }
+
+  {
+    (page > 1 || hasMore) && (
+      <nav class="pager" aria-label="Pages">
+        {page > 1 ? <a href={`/admin/uploads/?page=${page - 1}`}>← Newer</a> : <span />}
+        <span>
+          Page {page} · {PAGE_SIZE} per page
+        </span>
+        {hasMore ? <a href={`/admin/uploads/?page=${page + 1}`}>Older →</a> : <span />}
+      </nav>
+    )
+  }
+</Admin>
+
+<style>
+  .intro {
+    margin: 0 0 20px;
+  }
+  .batch__head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .meta {
+    margin: 0;
+    color: #555;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: flex-end;
+  }
+  .chip {
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .chip--ok {
+    background: #e3f4e6;
+    color: #1d6b2c;
+  }
+  .chip--bad {
+    background: #fde7e7;
+    color: #9b1c1c;
+  }
+  .message {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    background: #f7f7f7;
+    border-radius: 4px;
+    white-space: pre-line;
+  }
+  .files {
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .files li {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 12px;
+    align-items: center;
+    padding: 8px 0;
+    border-top: 1px solid #eee;
+  }
+  .files__name {
+    overflow-wrap: anywhere;
+  }
+  .files__size {
+    color: #666;
+    font-size: 14px;
+  }
+  /* Colours come from the shared admin .button; only make it compact here. */
+  .files .button {
+    padding: 4px 12px;
+    font-size: 14px;
+  }
+  .error {
+    margin: 8px 0 0;
+    color: #9b1c1c;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .pager {
+    display: flex;
+    justify-content: space-between;
+    color: #666;
+    font-size: 14px;
+  }
+  @media (max-width: 640px) {
+    .batch__head {
+      flex-direction: column;
+    }
+    .chips {
+      justify-content: flex-start;
+    }
+  }
+</style>
