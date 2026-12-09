@@ -12,37 +12,37 @@ export interface Img {
 export const CLIENTS: Img[] = [
   {
     "src": "2021/04/Logo-05-768x549.png",
-    "alt": "Logo-05",
+    "alt": "Cineplex logo",
     "w": 768,
     "h": 549
   },
   {
     "src": "2021/04/Logo-04-768x549.png",
-    "alt": "Logo-04",
+    "alt": "Circle K logo",
     "w": 768,
     "h": 549
   },
   {
     "src": "2021/04/Logo-01-768x549.png",
-    "alt": "Logo-01",
+    "alt": "Bamiyan Kabob logo",
     "w": 768,
     "h": 549
   },
   {
     "src": "2021/04/Logo-02-768x548.png",
-    "alt": "Logo-02",
+    "alt": "Mattamy Homes logo",
     "w": 768,
     "h": 548
   },
   {
     "src": "2021/04/Logo-03-768x549.png",
-    "alt": "Logo-03",
+    "alt": "Freshii logo",
     "w": 768,
     "h": 549
   },
   {
     "src": "2021/04/Logo-06-768x548.png",
-    "alt": "Logo-06",
+    "alt": "The Rec Room logo",
     "w": 768,
     "h": 548
   },
@@ -226,37 +226,37 @@ export const CLIENTS: Img[] = [
 export const ASSOCIATIONS: Img[] = [
   {
     "src": "2021/04/bild-2.png",
-    "alt": "",
+    "alt": "BILD logo",
     "w": 125,
     "h": 85
   },
   {
     "src": "2021/04/SA-2.png",
-    "alt": "",
+    "alt": "CSA logo",
     "w": 100,
     "h": 68
   },
   {
     "src": "2021/04/untas-1.png",
-    "alt": "",
+    "alt": "International Sign Association logo",
     "w": 150,
     "h": 102
   },
   {
     "src": "2021/04/sacc-1.png",
-    "alt": "",
+    "alt": "Sign Association of Canada logo",
     "w": 150,
     "h": 102
   },
   {
     "src": "2021/04/contra-1.png",
-    "alt": "",
+    "alt": "ContractorCheck logo",
     "w": 150,
     "h": 102
   },
   {
     "src": "2021/04/osa-1.png",
-    "alt": "",
+    "alt": "Ontario Sign Association logo",
     "w": 150,
     "h": 102
   }
