@@ -24,7 +24,12 @@ export const LINK_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 export interface UploadStore {
   put(key: string, body: ArrayBuffer, contentType: string | null): Promise<void>;
-  signedGetUrl(key: string): Promise<string>;
+  /**
+   * A presigned GET link. Defaults to the seven-day maximum the rep's email
+   * uses; the admin passes a short TTL and the original filename so a click
+   * always downloads under the name the customer gave it.
+   */
+  signedGetUrl(key: string, opts?: { ttlSeconds?: number; downloadName?: string }): Promise<string>;
   /** The object as the bucket returns it; check `ok` (404 when missing). */
   get(key: string): Promise<Response>;
 }
@@ -68,9 +73,18 @@ export function getUploadStore(): UploadStore | null {
       return client.fetch(objectUrl(key));
     },
 
-    async signedGetUrl(key) {
+    async signedGetUrl(key, opts = {}) {
       const url = new URL(objectUrl(key));
-      url.searchParams.set('X-Amz-Expires', String(LINK_TTL_SECONDS));
+      const ttl = Math.min(Math.max(opts.ttlSeconds ?? LINK_TTL_SECONDS, 60), LINK_TTL_SECONDS);
+      url.searchParams.set('X-Amz-Expires', String(ttl));
+      if (opts.downloadName) {
+        // RFC 6266: an ASCII fallback plus the exact UTF-8 name.
+        const ascii = opts.downloadName.replace(/[^\x20-\x7e]|["\\]/g, '_');
+        url.searchParams.set(
+          'response-content-disposition',
+          `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(opts.downloadName)}`,
+        );
+      }
       const signed = await client.sign(url.toString(), { method: 'GET', aws: { signQuery: true } });
       return signed.url;
     },

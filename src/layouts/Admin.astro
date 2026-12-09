@@ -5,7 +5,7 @@
 interface Props {
   title: string;
   signedIn: boolean;
-  active?: 'settings' | 'work';
+  active?: 'settings' | 'uploads' | 'work';
 }
 
 const { title, signedIn, active } = Astro.props as Props;
@@ -42,6 +42,7 @@ Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
         signedIn && (
           <nav class="tabs" aria-label="Admin sections">
             <a href="/admin/" aria-current={active === 'settings' ? 'page' : undefined}>Forms</a>
+            <a href="/admin/uploads/" aria-current={active === 'uploads' ? 'page' : undefined}>File uploads</a>
             <a href="/admin/work/" aria-current={active === 'work' ? 'page' : undefined}>Our Work</a>
           </nav>
         )
