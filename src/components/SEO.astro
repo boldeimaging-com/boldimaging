@@ -36,9 +36,6 @@ const schema = z.object({
 export type Props = z.input<typeof schema>;
 
 const production = isProductionSite(Astro.site);
-// Preview builds get no canonical at all (a staging canonical is wrong, and a
-// production one would point at the old WordPress site).
-const canonical = production ? new URL(Astro.url.pathname, Astro.site).href : undefined;
 
 const parsed = schema.safeParse(Astro.props);
 if (!parsed.success) {
@@ -51,6 +48,11 @@ if (!parsed.success) {
 }
 const { title, description, ogImage, jsonld } = parsed.data;
 const noindex = parsed.data.noindex || !production;
+// Preview builds get no canonical at all (a staging canonical is wrong, and a
+// production one would point at the old WordPress site). Neither does a page
+// that opts out of the index: the 404 page is served at every missing address,
+// so a canonical of /404/ there names a URL that is not the one requested.
+const canonical = production && !noindex ? new URL(Astro.url.pathname, Astro.site).href : undefined;
 
 const image = ogImage ?? site.defaultOgImage;
 const structured = jsonld ?? site.organizationJsonld;

@@ -68,11 +68,17 @@ for (const f of walk(dist)) {
 
   const origin = canonicalOrigin(html);
   const hasNoindex = /<meta[^>]+name=["']robots["'][^>]+content=["'][^"']*noindex/i.test(html);
-  if (origin) {
+  if (rel === '404.html') {
+    // Served at every missing address, in both modes: it must be noindex and
+    // must not name a canonical (a canonical of /404/ is not the requested URL).
+    if (!hasNoindex) fails.push([rel, '404 page is not noindex']);
+    if (origin) fails.push([rel, `404 page emits a canonical (${origin})`]);
+    if (/property=["']og:url["']/i.test(html)) fails.push([rel, '404 page emits og:url']);
+  } else if (origin) {
     origins.add(origin);
     productionPages++;
     if (!PROD.test(origin)) fails.push([rel, `canonical ${origin} is not the production origin`]);
-    if (hasNoindex && rel !== '404.html') fails.push([rel, 'production page carries noindex']);
+    if (hasNoindex) fails.push([rel, 'production page carries noindex']);
   } else {
     previewPages++;
     if (!hasNoindex) fails.push([rel, 'no canonical (preview) but no noindex meta']);
@@ -96,6 +102,18 @@ for (const f of walk(dist)) {
       fails.push([rel, `JSON-LD does not parse — ${e.message}`]);
     }
   }
+
+  // One H1, and it opens the outline: a subheading above it (the home page's
+  // "Since 1976" eyebrow was an <h2>) makes the page start mid-outline.
+  const h1s = (html.match(/<h1\b/gi) || []).length;
+  if (h1s !== 1) fails.push([rel, `${h1s} <h1> elements; expected exactly 1`]);
+  const firstHeading = html.match(/<h([1-6])\b/i);
+  if (firstHeading && firstHeading[1] !== '1') {
+    fails.push([rel, `first heading is <h${firstHeading[1]}>, before the <h1>`]);
+  }
+  // A <main> inside another <main> is invalid and gives two main landmarks.
+  const mains = (html.match(/<main\b/gi) || []).length;
+  if (mains !== 1) fails.push([rel, `${mains} <main> elements; expected exactly 1`]);
 
   for (const img of html.matchAll(/<img\b[^>]*>/gi)) {
     const tag = img[0];
