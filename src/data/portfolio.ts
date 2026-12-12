@@ -80,7 +80,7 @@ export const PORTFOLIO: PortfolioItem[] = [
   },
   {
     "slug": "cut-out-letters",
-    "title": "Cut Out letters",
+    "title": "Cut Out Letters",
     "grid": "2021/04/ROC-9.jpg",
     "categories": [
       "Exterior",
