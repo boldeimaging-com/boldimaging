@@ -2,10 +2,12 @@
 // /admin/uploads/ — every batch sent through /ftp/, newest first, with a
 // download button per file. The buttons make a fresh link on each click
 // (see ./file/[id].ts), so files stay reachable after the emailed links
-// expire, or if the email never arrived.
+// expire, or if the email never arrived. Images and PDFs show a preview
+// (see ./preview/[id].ts and lib/preview.ts); other files show their type.
 import Admin from '../../../layouts/Admin.astro';
 import { isSignedIn } from '../../../lib/admin-auth';
 import { listUploads, PAGE_SIZE, type UploadBatch } from '../../../lib/upload-log';
+import { extension, previewFor } from '../../../lib/preview';
 
 export const prerender = false;
 
@@ -44,7 +46,8 @@ const emailLabel: Record<UploadBatch['deliveryStatus'], string> = {
 <Admin title="File uploads" signedIn={true} active="uploads">
   <p class="hint intro">
     Everything customers have sent through the <a href="/ftp/">File Upload</a> page. Download makes a fresh
-    link each time, so files are always here even after the emailed links expire.
+    link each time, so files are always here even after the emailed links expire. Click a preview to open it
+    full size.
   </p>
 
   {loadError && <p class="flash flash--err">Could not read the uploads: {loadError}</p>}
@@ -80,15 +83,35 @@ const emailLabel: Record<UploadBatch['deliveryStatus'], string> = {
 
           {b.files.length > 0 && (
             <ul class="files">
-              {b.files.map((f) => (
+              {b.files.map((f) => {
+                const p = previewFor(f.name, f.bytes);
+                const src = `/admin/uploads/preview/${f.id}/`;
+                const tooLarge = p.kind === null && p.tooLarge;
+                return (
                 <li>
+                  {p.kind === 'image' ? (
+                    <a class="thumb" href={src} target="_blank" rel="noopener" title={`Open ${f.name}`}>
+                      <img src={src} alt={`Preview of ${f.name}`} loading="lazy" decoding="async" />
+                    </a>
+                  ) : p.kind === 'pdf' ? (
+                    <a class="thumb thumb--pdf" href={src} target="_blank" rel="noopener" title={`Open ${f.name}`}>
+                      <canvas data-pdf={src} role="img" aria-label={`First page of ${f.name}`} />
+                      <span class="thumb__ext">PDF</span>
+                    </a>
+                  ) : (
+                    <span class="thumb thumb--none" title={tooLarge ? 'Too large to preview' : 'No preview for this file type'}>
+                      <span class="thumb__ext">{extension(f.name).toUpperCase() || 'FILE'}</span>
+                      {tooLarge && <span class="thumb__note">too large to preview</span>}
+                    </span>
+                  )}
                   <span class="files__name">{f.name}</span>
                   <span class="files__size">{size(f.bytes)}</span>
                   <a class="button" href={`/admin/uploads/file/${f.id}/`}>
                     Download
                   </a>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
 
@@ -117,6 +140,56 @@ const emailLabel: Record<UploadBatch['deliveryStatus'], string> = {
     )
   }
 </Admin>
+
+<script>
+  // Draw page 1 of each PDF into its tile, as the tile scrolls into view.
+  // PDF.js loads only when a PDF is on the page; its worker is a separate
+  // file so the drawing never blocks the page.
+  const canvases = [...document.querySelectorAll<HTMLCanvasElement>('canvas[data-pdf]')];
+  if (canvases.length) {
+    const lib = import('pdfjs-dist').then(async (pdfjs) => {
+      const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+      pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+      return pdfjs;
+    });
+
+    const draw = async (canvas: HTMLCanvasElement) => {
+      try {
+        const pdfjs = await lib;
+        const task = pdfjs.getDocument({ url: canvas.dataset.pdf!, withCredentials: true });
+        const doc = await task.promise;
+        const page = await doc.getPage(1);
+        const box = canvas.parentElement!.getBoundingClientRect();
+        const base = page.getViewport({ scale: 1 });
+        const ratio = window.devicePixelRatio || 1;
+        const scale = Math.min(box.width / base.width, box.height / base.height) * ratio;
+        const view = page.getViewport({ scale });
+        canvas.width = Math.floor(view.width);
+        canvas.height = Math.floor(view.height);
+        canvas.style.width = `${view.width / ratio}px`;
+        canvas.style.height = `${view.height / ratio}px`;
+        await page.render({ canvas, viewport: view }).promise;
+        canvas.classList.add('drawn');
+        canvas.nextElementSibling?.remove();
+        await task.destroy();
+      } catch {
+        // Leave the PDF label: the file can still be opened or downloaded.
+      }
+    };
+
+    const seen = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          seen.unobserve(e.target);
+          draw(e.target as HTMLCanvasElement);
+        }
+      },
+      { rootMargin: '200px' },
+    );
+    canvases.forEach((c) => seen.observe(c));
+  }
+</script>
 
 <style>
   .intro {
@@ -168,11 +241,55 @@ const emailLabel: Record<UploadBatch['deliveryStatus'], string> = {
   }
   .files li {
     display: grid;
-    grid-template-columns: 1fr auto auto;
+    grid-template-columns: 96px 1fr auto auto;
     gap: 12px;
     align-items: center;
     padding: 8px 0;
     border-top: 1px solid #eee;
+  }
+  /* Preview tile: same box for every file, so the rows line up. */
+  .thumb {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 96px;
+    height: 96px;
+    overflow: hidden;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    background: #fafafa;
+    text-decoration: none;
+  }
+  .thumb img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+  /* The first page is drawn into the canvas by the script below; the PDF
+     label shows until it is, and stays if the file cannot be read. */
+  .thumb--pdf canvas {
+    position: absolute;
+    max-width: 100%;
+    max-height: 100%;
+    background: #fff;
+  }
+  .thumb--pdf canvas:not(.drawn) {
+    visibility: hidden;
+  }
+  .thumb--none {
+    flex-direction: column;
+    gap: 2px;
+    color: #666;
+  }
+  .thumb__ext {
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .thumb__note {
+    font-size: 11px;
+    text-align: center;
+    line-height: 1.2;
   }
   .files__name {
     overflow-wrap: anywhere;
@@ -199,6 +316,16 @@ const emailLabel: Record<UploadBatch['deliveryStatus'], string> = {
     font-size: 14px;
   }
   @media (max-width: 640px) {
+    .files li {
+      grid-template-columns: 72px 1fr auto;
+    }
+    .files li .files__size {
+      display: none;
+    }
+    .thumb {
+      width: 72px;
+      height: 72px;
+    }
     .batch__head {
       flex-direction: column;
     }
