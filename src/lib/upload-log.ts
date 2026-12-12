@@ -86,14 +86,16 @@ export async function listUploads(page = 1): Promise<{ batches: UploadBatch[]; h
   };
 }
 
-/** The bucket key and original name for one stored file, or null if unknown. */
-export async function getUploadFile(id: number): Promise<{ key: string; name: string } | null> {
+/** The bucket key, original name and size of one stored file, or null if unknown. */
+export async function getUploadFile(
+  id: number,
+): Promise<{ key: string; name: string; bytes: number } | null> {
   const db = getPool();
   if (!db) throw new Error('DATABASE_URL is not set');
-  const res = await db.query<{ object_key: string; original_name: string }>(
-    `SELECT object_key, original_name FROM ftp_upload_files WHERE id = $1`,
+  const res = await db.query<{ object_key: string; original_name: string; bytes: string | number }>(
+    `SELECT object_key, original_name, bytes FROM ftp_upload_files WHERE id = $1`,
     [id],
   );
   const row = res.rows[0];
-  return row ? { key: row.object_key, name: row.original_name } : null;
+  return row ? { key: row.object_key, name: row.original_name, bytes: Number(row.bytes) } : null;
 }

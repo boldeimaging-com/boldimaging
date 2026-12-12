@@ -29,7 +29,10 @@ export interface UploadStore {
    * uses; the admin passes a short TTL and the original filename so a click
    * always downloads under the name the customer gave it.
    */
-  signedGetUrl(key: string, opts?: { ttlSeconds?: number; downloadName?: string }): Promise<string>;
+  signedGetUrl(
+    key: string,
+    opts?: { ttlSeconds?: number; downloadName?: string; inline?: boolean; contentType?: string },
+  ): Promise<string>;
   /** The object as the bucket returns it; check `ok` (404 when missing). */
   get(key: string): Promise<Response>;
 }
@@ -82,9 +85,11 @@ export function getUploadStore(): UploadStore | null {
         const ascii = opts.downloadName.replace(/[^\x20-\x7e]|["\\]/g, '_');
         url.searchParams.set(
           'response-content-disposition',
-          `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(opts.downloadName)}`,
+          `${opts.inline ? 'inline' : 'attachment'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(opts.downloadName)}`,
         );
       }
+      // Previews force the type, so the browser renders what the name says.
+      if (opts.contentType) url.searchParams.set('response-content-type', opts.contentType);
       const signed = await client.sign(url.toString(), { method: 'GET', aws: { signQuery: true } });
       return signed.url;
     },

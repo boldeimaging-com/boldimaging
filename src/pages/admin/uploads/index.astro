@@ -2,10 +2,12 @@
 // /admin/uploads/ — every batch sent through /ftp/, newest first, with a
 // download button per file. The buttons make a fresh link on each click
 // (see ./file/[id].ts), so files stay reachable after the emailed links
-// expire, or if the email never arrived.
+// expire, or if the email never arrived. Images and PDFs show a preview
+// (see ./preview/[id].ts and lib/preview.ts); other files show their type.
 import Admin from '../../../layouts/Admin.astro';
 import { isSignedIn } from '../../../lib/admin-auth';
 import { listUploads, PAGE_SIZE, type UploadBatch } from '../../../lib/upload-log';
+import { extension, previewFor } from '../../../lib/preview';
 
 export const prerender = false;
 
@@ -44,7 +46,8 @@ const emailLabel: Record<UploadBatch['deliveryStatus'], string> = {
 <Admin title="File uploads" signedIn={true} active="uploads">
   <p class="hint intro">
     Everything customers have sent through the <a href="/ftp/">File Upload</a> page. Download makes a fresh
-    link each time, so files are always here even after the emailed links expire.
+    link each time, so files are always here even after the emailed links expire. Click a preview to open it
+    full size.
   </p>
 
   {loadError && <p class="flash flash--err">Could not read the uploads: {loadError}</p>}
@@ -80,15 +83,39 @@ const emailLabel: Record<UploadBatch['deliveryStatus'], string> = {
 
           {b.files.length > 0 && (
             <ul class="files">
-              {b.files.map((f) => (
+              {b.files.map((f) => {
+                const p = previewFor(f.name, f.bytes);
+                const src = `/admin/uploads/preview/${f.id}/`;
+                const tooLarge = p.kind === null && p.tooLarge;
+                return (
                 <li>
+                  {p.kind === 'image' ? (
+                    <a class="thumb" href={src} target="_blank" rel="noopener" title={`Open ${f.name}`}>
+                      <img src={src} alt={`Preview of ${f.name}`} loading="lazy" decoding="async" />
+                    </a>
+                  ) : p.kind === 'pdf' ? (
+                    <a class="thumb thumb--pdf" href={src} target="_blank" rel="noopener" title={`Open ${f.name}`}>
+                      <iframe
+                        src={`${src}#page=1&toolbar=0&navpanes=0&scrollbar=0&view=FitH`}
+                        title={`First page of ${f.name}`}
+                        loading="lazy"
+                        tabindex="-1"
+                      />
+                    </a>
+                  ) : (
+                    <span class="thumb thumb--none" title={tooLarge ? 'Too large to preview' : 'No preview for this file type'}>
+                      <span class="thumb__ext">{extension(f.name).toUpperCase() || 'FILE'}</span>
+                      {tooLarge && <span class="thumb__note">too large to preview</span>}
+                    </span>
+                  )}
                   <span class="files__name">{f.name}</span>
                   <span class="files__size">{size(f.bytes)}</span>
                   <a class="button" href={`/admin/uploads/file/${f.id}/`}>
                     Download
                   </a>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
 
@@ -168,11 +195,58 @@ const emailLabel: Record<UploadBatch['deliveryStatus'], string> = {
   }
   .files li {
     display: grid;
-    grid-template-columns: 1fr auto auto;
+    grid-template-columns: 96px 1fr auto auto;
     gap: 12px;
     align-items: center;
     padding: 8px 0;
     border-top: 1px solid #eee;
+  }
+  /* Preview tile: same box for every file, so the rows line up. */
+  .thumb {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 96px;
+    height: 96px;
+    overflow: hidden;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    background: #fafafa;
+    text-decoration: none;
+  }
+  .thumb img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+  /* Draw the PDF's first page large, then scale it down into the tile; the
+     link on top takes the click, since an iframe would swallow it. */
+  .thumb--pdf iframe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 400px;
+    height: 400px;
+    border: 0;
+    transform: scale(0.24);
+    transform-origin: 0 0;
+    pointer-events: none;
+    background: #fff;
+  }
+  .thumb--none {
+    flex-direction: column;
+    gap: 2px;
+    color: #666;
+  }
+  .thumb__ext {
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .thumb__note {
+    font-size: 11px;
+    text-align: center;
+    line-height: 1.2;
   }
   .files__name {
     overflow-wrap: anywhere;
@@ -199,6 +273,19 @@ const emailLabel: Record<UploadBatch['deliveryStatus'], string> = {
     font-size: 14px;
   }
   @media (max-width: 640px) {
+    .files li {
+      grid-template-columns: 72px 1fr auto;
+    }
+    .files li .files__size {
+      display: none;
+    }
+    .thumb {
+      width: 72px;
+      height: 72px;
+    }
+    .thumb--pdf iframe {
+      transform: scale(0.18);
+    }
     .batch__head {
       flex-direction: column;
     }
