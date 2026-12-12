@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
 import { getUploadStore, LINK_TTL_SECONDS } from '../../lib/uploads';
 import { getContactRecipients, getReps } from '../../lib/settings';
-import { formToken, headerToken, stagingRecipients, turnstile } from '../../lib/form-guard';
+import { formToken, headerToken, requestHost, stagingRecipients, turnstile } from '../../lib/form-guard';
+import { FILE_LINK_DAYS, fileLink, fileLinksConfigured } from '../../lib/file-links';
 import {
   openUpload,
   recordUploadFiles,
@@ -16,7 +17,7 @@ import {
  * The original stores uploads in the WordPress media library and emails the
  * chosen rep. Here the files go to an S3-compatible bucket (see
  * src/lib/uploads.ts) and the rep gets a notification with a download link
- * per file.
+ * per file, on this site's own domain (src/lib/file-links.ts).
  *
  * A Postgres row is opened BEFORE the first byte goes to the bucket and one
  * row per file is written as each object actually lands, so a batch that dies
@@ -143,7 +144,6 @@ export const POST: APIRoute = async ({ request }) => {
     );
   }
 
-  const keys: string[] = [];
   const stored: Array<{ key: string; name: string; bytes: number; type: string | null }> = [];
 
   for (const file of files) {
@@ -161,24 +161,41 @@ export const POST: APIRoute = async ({ request }) => {
         record.error
       );
     }
-    keys.push(key);
     stored.push({ key, name: file.name, bytes: file.size, type: file.type || null });
   }
 
-  const filesError = await recordUploadFiles(record.id, stored);
+  const { ids, error: filesError } = await recordUploadFiles(record.id, stored);
   await setUploadStatus(record.id, 'stored');
 
-  // The bucket is private, so each file gets a presigned link. If signing
-  // fails the key is still listed: the file is safe and findable in the
-  // bucket, the rep just has to fetch it by hand.
+  // The bucket is private. Each file links to /files/<id>/... on this site,
+  // which redirects to a fresh presigned URL at the click: a link on the
+  // storage host itself is what got the email quarantined as phishing. If
+  // FILE_LINK_SECRET is unset or the file row has no id, the email falls back
+  // to the presigned URL; if signing fails too, the key is still listed: the
+  // file is safe and findable in the bucket and at /admin/uploads/.
+  const origin = `https://${requestHost(request)}`;
+  const ownLinks = fileLinksConfigured();
+  let usedOwn = false;
+  let usedPresigned = false;
   const items = await Promise.all(
-    keys.map(async (k) => {
-      const href = await store.signedGetUrl(k).catch(() => null);
-      return href ? `<li><a href="${esc(href)}">${esc(k)}</a></li>` : `<li>${esc(k)}</li>`;
+    stored.map(async ({ key, name }) => {
+      const id = ids.get(key);
+      let href: string | null = null;
+      if (ownLinks && id !== undefined) {
+        href = fileLink(origin, id);
+        usedOwn = true;
+      } else {
+        href = await store.signedGetUrl(key, { downloadName: name }).catch(() => null);
+        if (href) usedPresigned = true;
+      }
+      return href ? `<li><a href="${esc(href)}">${esc(name)}</a></li>` : `<li>${esc(key)}</li>`;
     }),
   );
   const list = items.join('');
-  const linkDays = Math.round(LINK_TTL_SECONDS / 86400);
+  const linkDays = usedPresigned
+    ? Math.round(LINK_TTL_SECONDS / 86400)
+    : FILE_LINK_DAYS;
+  const expiry = usedOwn || usedPresigned ? `<p>Download links expire after ${linkDays} days.</p>` : '';
 
   // On staging the rep and the cc list are replaced by STAGING_TO (lib/form-guard.ts).
   const staging = stagingRecipients(request);
@@ -201,7 +218,7 @@ export const POST: APIRoute = async ({ request }) => {
         `<p><strong>Task:</strong> ${esc(task)}</p>` +
         (message ? `<p><strong>Message:</strong><br>${esc(message).replace(/\n/g, '<br>')}</p>` : '') +
         `<p><strong>Files (${files.length}, ${Math.round(total / 1024 / 1024)} MB):</strong></p><ul>${list}</ul>` +
-        `<p>Download links expire after ${linkDays} days.</p>`,
+        expiry,
     }),
   });
 
