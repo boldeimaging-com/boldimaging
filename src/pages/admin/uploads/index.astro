@@ -95,12 +95,8 @@ const emailLabel: Record<UploadBatch['deliveryStatus'], string> = {
                     </a>
                   ) : p.kind === 'pdf' ? (
                     <a class="thumb thumb--pdf" href={src} target="_blank" rel="noopener" title={`Open ${f.name}`}>
-                      <iframe
-                        src={`${src}#page=1&toolbar=0&navpanes=0&scrollbar=0&view=FitH`}
-                        title={`First page of ${f.name}`}
-                        loading="lazy"
-                        tabindex="-1"
-                      />
+                      <canvas data-pdf={src} role="img" aria-label={`First page of ${f.name}`} />
+                      <span class="thumb__ext">PDF</span>
                     </a>
                   ) : (
                     <span class="thumb thumb--none" title={tooLarge ? 'Too large to preview' : 'No preview for this file type'}>
@@ -144,6 +140,56 @@ const emailLabel: Record<UploadBatch['deliveryStatus'], string> = {
     )
   }
 </Admin>
+
+<script>
+  // Draw page 1 of each PDF into its tile, as the tile scrolls into view.
+  // PDF.js loads only when a PDF is on the page; its worker is a separate
+  // file so the drawing never blocks the page.
+  const canvases = [...document.querySelectorAll<HTMLCanvasElement>('canvas[data-pdf]')];
+  if (canvases.length) {
+    const lib = import('pdfjs-dist').then(async (pdfjs) => {
+      const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+      pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+      return pdfjs;
+    });
+
+    const draw = async (canvas: HTMLCanvasElement) => {
+      try {
+        const pdfjs = await lib;
+        const task = pdfjs.getDocument({ url: canvas.dataset.pdf!, withCredentials: true });
+        const doc = await task.promise;
+        const page = await doc.getPage(1);
+        const box = canvas.parentElement!.getBoundingClientRect();
+        const base = page.getViewport({ scale: 1 });
+        const ratio = window.devicePixelRatio || 1;
+        const scale = Math.min(box.width / base.width, box.height / base.height) * ratio;
+        const view = page.getViewport({ scale });
+        canvas.width = Math.floor(view.width);
+        canvas.height = Math.floor(view.height);
+        canvas.style.width = `${view.width / ratio}px`;
+        canvas.style.height = `${view.height / ratio}px`;
+        await page.render({ canvas, viewport: view }).promise;
+        canvas.classList.add('drawn');
+        canvas.nextElementSibling?.remove();
+        await task.destroy();
+      } catch {
+        // Leave the PDF label: the file can still be opened or downloaded.
+      }
+    };
+
+    const seen = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          seen.unobserve(e.target);
+          draw(e.target as HTMLCanvasElement);
+        }
+      },
+      { rootMargin: '200px' },
+    );
+    canvases.forEach((c) => seen.observe(c));
+  }
+</script>
 
 <style>
   .intro {
@@ -220,19 +266,16 @@ const emailLabel: Record<UploadBatch['deliveryStatus'], string> = {
     max-height: 100%;
     object-fit: contain;
   }
-  /* Draw the PDF's first page large, then scale it down into the tile; the
-     link on top takes the click, since an iframe would swallow it. */
-  .thumb--pdf iframe {
+  /* The first page is drawn into the canvas by the script below; the PDF
+     label shows until it is, and stays if the file cannot be read. */
+  .thumb--pdf canvas {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 400px;
-    height: 400px;
-    border: 0;
-    transform: scale(0.24);
-    transform-origin: 0 0;
-    pointer-events: none;
+    max-width: 100%;
+    max-height: 100%;
     background: #fff;
+  }
+  .thumb--pdf canvas:not(.drawn) {
+    visibility: hidden;
   }
   .thumb--none {
     flex-direction: column;
@@ -282,9 +325,6 @@ const emailLabel: Record<UploadBatch['deliveryStatus'], string> = {
     .thumb {
       width: 72px;
       height: 72px;
-    }
-    .thumb--pdf iframe {
-      transform: scale(0.18);
     }
     .batch__head {
       flex-direction: column;
