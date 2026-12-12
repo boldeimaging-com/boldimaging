@@ -122,7 +122,14 @@ for (const f of walk(dist)) {
     // Astro emits for the marquee's duplicated logos; no alt attribute at all
     // is the actual defect. Matching only /\salt\s*=/ misses the valueless
     // form and reports 41 correct images as faults.
-    if (/\salt\s*=\s*["'][^"']+["']/i.test(tag)) alt++;
+    const altText = tag.match(/\salt\s*=\s*["']([^"']+)["']/i);
+    // Camera EXIF captions ("GE DIGITAL CAMERA") and raw camera file names
+    // ("IMG_8950") are present but describe nothing; src/lib/gallery-source.ts
+    // replaces them, and this catches any that reach the HTML another way.
+    if (altText && /^(?:.*\bDIGITAL CAMERA|(?:IMG|DSC|DSCN|DCIM|PXL)[\s_-]*\d[\w\s-]*|photo[\s_-]*\d*)$/i.test(altText[1].trim())) {
+      fails.push([rel, `placeholder alt text "${altText[1]}"`]);
+    }
+    if (altText) alt++;
     else if (/\salt\s*=\s*["']["']/i.test(tag) || /\salt(?=[\s/>])/i.test(tag)) decorative++;
     else noalt++;
   }

@@ -32,10 +32,52 @@ export interface Gallery {
   source: 'database' | 'module';
 }
 
+/**
+ * Titles that are not a description of the photo: the camera's EXIF caption
+ * ("GE DIGITAL CAMERA", "GEDSC DIGITAL CAMERA") or a raw camera file name
+ * ("IMG_8950", "IMG00282-20120828-1525", "photo -3"). WordPress copied them
+ * into the attachment title on upload, and the gallery uses the title as the
+ * image alt text, the link's accessible name and the lightbox caption.
+ */
+const PLACEHOLDER_TITLE = /^(?:.*\bDIGITAL CAMERA|(?:IMG|DSC|DSCN|DCIM|PXL)[\s_-]*\d[\w\s-]*|photo[\s_-]*\d*)$/i;
+
+/**
+ * A readable title for an item whose stored title is a placeholder: the
+ * image's own file name when that is descriptive (Green-Park-Large-Banner.jpg
+ * -> "Green Park Large Banner"), otherwise the gallery filter it is filed
+ * under ("Pylon signage project"). Real titles pass through untouched, and the
+ * stored rows are not changed.
+ */
+export function galleryTitle(item: GalleryItem, filters: string[]): string {
+  const title = item.title.trim();
+  if (title && !PLACEHOLDER_TITLE.test(title)) return title;
+  const base = (item.full.split('/').pop() ?? '')
+    .replace(/\.[a-z0-9]+$/i, '')
+    .replace(/[-_]+/g, ' ')
+    .trim();
+  if (base && !PLACEHOLDER_TITLE.test(base)) {
+    return base.charAt(0).toUpperCase() + base.slice(1);
+  }
+  const filter = filters[item.tag];
+  return filter ? `${filter} signage project` : 'Signage project';
+}
+
+function withTitles(filters: string[], items: GalleryItem[]): GalleryItem[] {
+  return items.map((item) => ({ ...item, title: galleryTitle(item, filters) }));
+}
+
 export function loadGallery(): Gallery {
   const fromDb = Object.values(generated)[0];
   if (fromDb?.filters?.length && fromDb?.items?.length) {
-    return { filters: fromDb.filters, items: fromDb.items, source: 'database' };
+    return {
+      filters: fromDb.filters,
+      items: withTitles(fromDb.filters, fromDb.items),
+      source: 'database',
+    };
   }
-  return { filters: GALLERY_FILTERS, items: GALLERY_ITEMS, source: 'module' };
+  return {
+    filters: GALLERY_FILTERS,
+    items: withTitles(GALLERY_FILTERS, GALLERY_ITEMS),
+    source: 'module',
+  };
 }
