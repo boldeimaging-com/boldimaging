@@ -68,6 +68,7 @@ type them exactly, with the service names your project actually uses:
 | `ADMIN_PASSWORD` | a long random password | signs in to `/admin/`; unset = admin disabled |
 | `ADMIN_SESSION_SECRET` | optional | signs the admin cookie; defaults to the password |
 | `CONTACT_FROM` | optional | defaults to `BolDe Imaging <noreply@boldeimaging.com>` |
+| `FILE_LINK_SECRET` | a long random string (32+ characters) | signs the `/files/…` download links in the rep's FTP email; unset = the email falls back to raw bucket links, which Microsoft 365 quarantines as phishing |
 
 `GALLERY_DATABASE_URL` is separate from `DATABASE_URL` because **the private
 network does not exist during the build**: `postgres.railway.internal` cannot

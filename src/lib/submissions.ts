@@ -130,13 +130,18 @@ export async function openUpload(
   }
 }
 
-/** One row per file, written as each object actually lands in the bucket. */
+/**
+ * One row per file, written as each object actually lands in the bucket.
+ * Returns the new row id for each object key (the rep's email links to
+ * /files/<id>/...), or the error if the rows could not be written.
+ */
 export async function recordUploadFiles(
   uploadId: number | null,
   files: Array<{ key: string; name: string; bytes: number; type: string | null }>,
-): Promise<string | null> {
+): Promise<{ ids: Map<string, number>; error: string | null }> {
+  const ids = new Map<string, number>();
   const db = getPool();
-  if (!db || uploadId === null || !files.length) return null;
+  if (!db || uploadId === null || !files.length) return { ids, error: null };
   try {
     // One statement, so the batch lands all-or-nothing like D1's batch() did.
     const values: unknown[] = [];
@@ -145,14 +150,16 @@ export async function recordUploadFiles(
       const b = i * 5;
       return `($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5})`;
     });
-    await db.query(
+    const res = await db.query<{ id: string | number; object_key: string }>(
       `INSERT INTO ftp_upload_files (upload_id, object_key, original_name, bytes, content_type)
-       VALUES ${tuples.join(', ')}`,
+       VALUES ${tuples.join(', ')}
+       RETURNING id, object_key`,
       values,
     );
-    return null;
+    for (const row of res.rows) ids.set(row.object_key, Number(row.id));
+    return { ids, error: null };
   } catch (e) {
-    return problem(e);
+    return { ids, error: problem(e) };
   }
 }
 
