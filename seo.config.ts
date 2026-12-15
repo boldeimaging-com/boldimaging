@@ -21,7 +21,21 @@ export interface Verification {
   content: string;
 }
 
-const SITE_URL = 'https://boldeimaging.com';
+/**
+ * The production origin that absolute URLs in this file (og:image, the JSON-LD
+ * @id/url/logo/image) are written against. It follows the build's SITE_URL
+ * when that is a production host, so these always share the canonical's
+ * origin; any other build (stage, localhost) falls back to www.
+ *
+ * Not a hard-coded apex: boldeimaging.com is forwarded at GoDaddy, which sends
+ * only "/" to https://www.boldeimaging.com and answers every other path,
+ * /media/... included, with a 404. Checked 2026-12-15: the apex og:image and
+ * JSON-LD logo were 404s while every canonical named www.
+ */
+const PRODUCTION_ORIGINS = new Set(['https://boldeimaging.com', 'https://www.boldeimaging.com']);
+const nodeProcess = (globalThis as any).process;
+const configured = (nodeProcess?.env?.SITE_URL ?? '').replace(/\/+$/, '');
+const SITE_URL = PRODUCTION_ORIGINS.has(configured) ? configured : 'https://www.boldeimaging.com';
 
 /**
  * Absolute, because Open Graph consumers do not resolve relative URLs. It has

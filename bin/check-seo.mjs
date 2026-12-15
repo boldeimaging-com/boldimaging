@@ -92,6 +92,17 @@ for (const f of walk(dist)) {
     fails.push([rel, `description is ${desc[1].length} chars; Google truncates at 160`]);
   }
 
+  // og:image and the JSON-LD's own addresses must use the canonical's origin.
+  // The apex is a GoDaddy forward that 404s every path but "/", so an
+  // apex-hosted og:image or logo is a dead link while the page looks fine.
+  if (origin) {
+    const og = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["'](https?:\/\/[^/"']+)/i);
+    if (og && og[1] !== origin) fails.push([rel, `og:image origin ${og[1]} differs from canonical ${origin}`]);
+    for (const m of html.matchAll(/"(?:@id|url|logo)":"(https?:\/\/(?:www\.)?boldeimaging\.com)[/"]/g)) {
+      if (m[1] !== origin) { fails.push([rel, `JSON-LD address ${m[1]} differs from canonical ${origin}`]); break; }
+    }
+  }
+
   const blocks = [...html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)];
   if (!blocks.length) fails.push([rel, 'no JSON-LD']);
   for (const b of blocks) {
