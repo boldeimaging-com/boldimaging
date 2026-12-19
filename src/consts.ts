@@ -42,10 +42,9 @@ export const SITE = {
   copyright: 'Copyright © 2025 - Bolde Imaging Inc.  All Rights Reserved',
 } as const;
 
-/** The four-item menu, used by both the header and the footer. */
+/** The three-item menu, used by both the header and the footer. */
 export const NAV = [
   { label: 'Home', href: '/', icon: 'fa-home' },
   { label: 'Our Work', href: '/services/', icon: 'fa-wrench' },
-  { label: 'FTP', href: '/ftp/', icon: 'fa-folder-open' },
   { label: 'Contact', href: '/contact/', icon: 'fa-envelope' },
 ] as const;

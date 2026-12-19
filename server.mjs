@@ -12,7 +12,8 @@
  *      API. The HTML noindex meta tag cannot reach anything that is not HTML.
  *   2. Cache lifetimes for /media (uploads-addressed, never change in place)
  *      and the sitemap stylesheet's content type.
- *   3. A 301 from a slashless page address to its slashed form, GET/HEAD only.
+ *   3. A 301 from a slashless page address to its slashed form, GET/HEAD only,
+ *      and from the retired /ftp/ upload page to /contact/.
  *   4. Telling Astro the request arrived over HTTPS when Railway's edge says
  *      so, which the form routes' same-origin check depends on.
  *
@@ -58,6 +59,15 @@ const server = createServer((req, res) => {
   // /admin/ is never indexed, on production either.
   if (!isProductionRequest(req) || path === '/admin' || path.startsWith('/admin/')) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  }
+
+  // The FTP upload page was removed; keep old links and bookmarks landing
+  // somewhere useful rather than on a 404.
+  if ((req.method === 'GET' || req.method === 'HEAD') && (path === '/ftp' || path === '/ftp/')) {
+    res.statusCode = 301;
+    res.setHeader('Location', '/contact/');
+    res.end();
+    return;
   }
 
   if ((req.method === 'GET' || req.method === 'HEAD') && !path.endsWith('/') && !extname(path)) {

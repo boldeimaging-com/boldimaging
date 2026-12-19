@@ -30,7 +30,7 @@ export function getPool(): pg.Pool | null {
  * by an explicit `position` column, renumbering the whole list 1..n so gaps
  * and ties repair themselves. Throws, for the admin to report.
  */
-export async function moveByPosition(table: 'ftp_reps' | 'portfolio_items', id: number, dir: -1 | 1) {
+export async function moveByPosition(table: 'portfolio_items', id: number, dir: -1 | 1) {
   const db = getPool();
   if (!db) throw new Error('DATABASE_URL is not set');
   const client = await db.connect();
