@@ -79,6 +79,17 @@ for (const f of walk(dist)) {
     productionPages++;
     if (!PROD.test(origin)) fails.push([rel, `canonical ${origin} is not the production origin`]);
     if (hasNoindex) fails.push([rel, 'production page carries noindex']);
+    // og:image and the JSON-LD's own URLs must be on the canonical host. A
+    // second hard-coded origin put them on the apex, which 404s every
+    // /media/... path while production canonicalises to www.
+    const og = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["'](https?:\/\/[^/"']+)/i);
+    if (og && og[1] !== origin) fails.push([rel, `og:image origin ${og[1]} differs from canonical origin ${origin}`]);
+    for (const m of html.matchAll(/"(?:@id|url|logo)":"(https?:\/\/[^/"]+)/g)) {
+      if (/boldeimaging\.com$/.test(m[1]) && m[1] !== origin) {
+        fails.push([rel, `JSON-LD URL origin ${m[1]} differs from canonical origin ${origin}`]);
+        break;
+      }
+    }
   } else {
     previewPages++;
     if (!hasNoindex) fails.push([rel, 'no canonical (preview) but no noindex meta']);

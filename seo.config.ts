@@ -21,15 +21,32 @@ export interface Verification {
   content: string;
 }
 
-const SITE_URL = 'https://boldeimaging.com';
+/**
+ * Fallback origin, used only when a page is rendered without `Astro.site`.
+ * Every real build sets it (astro.config.mjs, SITE_URL), and the URLs below
+ * are built from THAT origin so the structured data, the logo and og:image
+ * always sit on the same host as the canonical tags and the sitemap.
+ *
+ * A second hard-coded origin here is what broke them before: production
+ * canonicalises to https://www.boldeimaging.com, and the apex
+ * https://boldeimaging.com only redirects its home page -- every
+ * https://boldeimaging.com/media/... URL in og:image and the JSON-LD was a 404.
+ */
+const FALLBACK_ORIGIN = 'https://www.boldeimaging.com';
+
+function originOf(site?: URL | string): string {
+  return site ? new URL(site).origin : FALLBACK_ORIGIN;
+}
 
 /**
  * Absolute, because Open Graph consumers do not resolve relative URLs. It has
- * to stay a literal rather than going through `media()`: MEDIA_BASE is
+ * to stay absolute rather than going through `media()`: MEDIA_BASE is
  * `/media`, a path, and an og:image of "/media/..." is silently dropped by
  * every scraper.
  */
-export const OG_IMAGE = `${SITE_URL}/media/2021/04/tribute14.jpg`;
+export function defaultOgImage(site?: URL | string): string {
+  return `${originOf(site)}/media/2021/04/tribute14.jpg`;
+}
 
 /**
  * Organization + WebSite, as one @graph so the two nodes can reference each
@@ -40,58 +57,56 @@ export const OG_IMAGE = `${SITE_URL}/media/2021/04/tribute14.jpg`;
  * facility with a street address and a service area, which is what the type is
  * for, and it is what earns a knowledge panel for brand searches.
  */
-export const ORGANIZATION_JSONLD = {
-  '@context': 'https://schema.org',
-  '@graph': [
-    {
-      '@type': 'LocalBusiness',
-      '@id': `${SITE_URL}/#organization`,
-      name: 'BolDe Imaging',
-      legalName: 'Bolde Imaging Inc.',
-      url: `${SITE_URL}/`,
-      logo: `${SITE_URL}/media/2021/04/Bolde_logo_White.png`,
-      image: OG_IMAGE,
-      description:
-        'Signage manufacturer in Mississauga, Ontario. 2D and 3D signs, channel letters, ' +
-        'backlit signs, full-colour LED panels, banners, awnings, construction hoarding, ' +
-        'wayfinding and fascia signs, from a 40,000 square foot facility.',
-      telephone: '+1-416-241-2800',
-      email: 'info@boldeimaging.com',
-      foundingDate: '1976',
-      address: {
-        '@type': 'PostalAddress',
-        streetAddress: '5648 McAdam Rd',
-        addressLocality: 'Mississauga',
-        addressRegion: 'ON',
-        postalCode: 'L4Z 1T2',
-        addressCountry: 'CA',
+export function organizationJsonld(site?: URL | string) {
+  const origin = originOf(site);
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'LocalBusiness',
+        '@id': `${origin}/#organization`,
+        name: 'BolDe Imaging',
+        legalName: 'Bolde Imaging Inc.',
+        url: `${origin}/`,
+        logo: `${origin}/media/2021/04/Bolde_logo_White.png`,
+        image: defaultOgImage(site),
+        description:
+          'Signage manufacturer in Mississauga, Ontario. 2D and 3D signs, channel letters, ' +
+          'backlit signs, full-colour LED panels, banners, awnings, construction hoarding, ' +
+          'wayfinding and fascia signs, from a 40,000 square foot facility.',
+        telephone: '+1-416-241-2800',
+        email: 'info@boldeimaging.com',
+        foundingDate: '1976',
+        address: {
+          '@type': 'PostalAddress',
+          streetAddress: '5648 McAdam Rd',
+          addressLocality: 'Mississauga',
+          addressRegion: 'ON',
+          postalCode: 'L4Z 1T2',
+          addressCountry: 'CA',
+        },
+        geo: { '@type': 'GeoCoordinates', latitude: 43.6243353, longitude: -79.6636302 },
+        sameAs: [
+          'https://www.facebook.com/BolDeImaging',
+          'https://www.instagram.com/boldeimaginggroup/',
+        ],
       },
-      geo: { '@type': 'GeoCoordinates', latitude: 43.6243353, longitude: -79.6636302 },
-      sameAs: [
-        'https://www.facebook.com/BolDeImaging',
-        'https://www.instagram.com/boldeimaginggroup/',
-      ],
-    },
-    {
-      '@type': 'WebSite',
-      '@id': `${SITE_URL}/#website`,
-      url: `${SITE_URL}/`,
-      name: 'BolDe Imaging',
-      publisher: { '@id': `${SITE_URL}/#organization` },
-      inLanguage: 'en-CA',
-    },
-  ],
-};
+      {
+        '@type': 'WebSite',
+        '@id': `${origin}/#website`,
+        url: `${origin}/`,
+        name: 'BolDe Imaging',
+        publisher: { '@id': `${origin}/#organization` },
+        inLanguage: 'en-CA',
+      },
+    ],
+  };
+}
 
 export default {
-  siteUrl: `${SITE_URL}/`,
-  defaultOgImage: OG_IMAGE,
-
   /**
    * Empty because the live site has none — see the harvest note above. Left in
    * place so adding one later is a one-line change rather than a rediscovery.
    */
   verification: [] as Verification[],
-
-  organizationJsonld: ORGANIZATION_JSONLD,
 };
