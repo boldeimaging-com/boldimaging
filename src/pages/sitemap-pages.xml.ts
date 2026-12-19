@@ -8,7 +8,7 @@ import { originOf, urlset, xml } from '../lib/sitemap';
  */
 export const prerender = true;
 
-const PATHS = ['/', '/services/', '/ftp/', '/contact/', '/gallery/'];
+const PATHS = ['/', '/services/', '/contact/', '/gallery/'];
 
 export const GET: APIRoute = ({ site }) =>
   xml(urlset(originOf(site), PATHS.map((path) => ({ path }))));
