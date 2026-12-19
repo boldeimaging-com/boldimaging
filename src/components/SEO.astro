@@ -54,8 +54,9 @@ const noindex = parsed.data.noindex || !production;
 // so a canonical of /404/ there names a URL that is not the one requested.
 const canonical = production && !noindex ? new URL(Astro.url.pathname, Astro.site).href : undefined;
 
-const image = ogImage ?? site.defaultOgImage;
-const structured = jsonld ?? site.organizationJsonld;
+// Same origin as the canonicals and sitemap (Astro.site / SITE_URL).
+const image = ogImage ?? site.defaultOgImage(Astro.site);
+const structured = jsonld ?? site.organizationJsonld(Astro.site);
 ---
 
 <title>{title}</title>
