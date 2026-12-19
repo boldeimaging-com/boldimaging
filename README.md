@@ -1,8 +1,8 @@
 # boldeimaging.com — Astro
 
 A faithful port of the live WordPress site at <https://boldeimaging.com> to
-Astro 7, hosted on Railway (a Node server plus Railway Postgres). Same nineteen
-addresses, same design, no WordPress, no Elementor, no jQuery, no Swiper.
+Astro 7, hosted on Railway (a Node server plus Railway Postgres). Same addresses
+(bar the retired `/ftp/` page), same design, no WordPress, no Elementor, no jQuery, no Swiper.
 
 The design was not rebuilt by eye. It was taken from the site's own generated
 stylesheets (the Elementor kit `post-9.css`, the header/footer templates
@@ -32,7 +32,7 @@ three pieces:
 |---|---|
 | **web** service | this repo, built by Railpack, run by `node server.mjs` |
 | **Postgres** | Railway's Postgres template — the forms and the gallery |
-| **Bucket** | a Railway Storage Bucket — files sent through `/ftp/` |
+| **Bucket** | a Railway Storage Bucket — Our Work images, and the archive of files sent through the retired `/ftp/` page |
 
 **Railway does not read a config file from this repo.** `railway.json` is
 deprecated and new services cannot opt into it, so the settings live in the
@@ -58,17 +58,17 @@ type them exactly, with the service names your project actually uses:
 | `SITE_URL` | `https://stage.boldeimaging.com` | canonical/sitemap origin (build time) |
 | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` | forms, at runtime (private network) |
 | `GALLERY_DATABASE_URL` | `${{Postgres.DATABASE_PUBLIC_URL}}` | gallery read at **build** time |
-| `UPLOADS_ENDPOINT` | `${{Bucket.ENDPOINT}}` | `/ftp/` storage |
+| `UPLOADS_ENDPOINT` | `${{Bucket.ENDPOINT}}` | Our Work images and the upload archive |
 | `UPLOADS_BUCKET` | `${{Bucket.BUCKET}}` | |
 | `UPLOADS_ACCESS_KEY_ID` | `${{Bucket.ACCESS_KEY_ID}}` | |
 | `UPLOADS_SECRET_ACCESS_KEY` | `${{Bucket.SECRET_ACCESS_KEY}}` | |
 | `UPLOADS_REGION` | `${{Bucket.REGION}}` | |
-| `RESEND_API_KEY` | from Resend | both forms' notification email |
-| `CONTACT_TO` | comma-separated addresses | where enquiries land (CC'd on FTP) until a list is saved in `/admin/` |
+| `RESEND_API_KEY` | from Resend | the contact form's notification email |
+| `CONTACT_TO` | comma-separated addresses | where enquiries land until a list is saved in `/admin/` |
 | `ADMIN_PASSWORD` | a long random password | signs in to `/admin/`; unset = admin disabled |
 | `ADMIN_SESSION_SECRET` | optional | signs the admin cookie; defaults to the password |
 | `CONTACT_FROM` | optional | defaults to `BolDe Imaging <noreply@boldeimaging.com>` |
-| `FILE_LINK_SECRET` | a long random string (32+ characters) | signs the `/files/…` download links in the rep's FTP email; unset = the email falls back to raw bucket links, which Microsoft 365 quarantines as phishing |
+| `FILE_LINK_SECRET` | a long random string (32+ characters) | signs the `/files/…` download links already sent in past upload emails; keep it unchanged or those links stop working |
 
 `GALLERY_DATABASE_URL` is separate from `DATABASE_URL` because **the private
 network does not exist during the build**: `postgres.railway.internal` cannot
@@ -97,9 +97,9 @@ the `boldimaging.ash-47a.workers.dev` URL were left in place, not deleted. D1
 held no form submissions, and its 116 gallery rows were checked identical to
 the Postgres seed before the move.
 
-### Forms and uploads: Postgres is the record, email is the notification
+### The contact form: Postgres is the record, email is the notification
 
-`/contact/` and `/ftp/` both write to Postgres *before* attempting delivery.
+`/contact/` writes to Postgres *before* attempting delivery.
 That ordering is the whole point: before it existed, a Resend outage — or
 simply an unset API key — meant a submission was read off the wire and
 dropped, with nobody aware a customer had written in.
@@ -107,20 +107,14 @@ dropped, with nobody aware a customer had written in.
 | Table | One row per |
 |---|---|
 | `contact_submissions` | enquiry from `/contact/` |
-| `ftp_uploads` | upload batch from `/ftp/` |
-| `ftp_upload_files` | file that actually landed in the bucket |
+| `ftp_uploads` | upload batch from the retired `/ftp/` page (archive, read by `/admin/uploads/`) |
+| `ftp_upload_files` | file from such a batch that landed in the bucket |
 | `gallery_filters` | filter tab on `/gallery/` (12) |
 | `gallery_items` | image in the gallery (116) |
-| `ftp_reps` | "Your Rep" choice on `/ftp/`, edited at `/admin/` |
+| `ftp_reps` | "Your Rep" choice on the retired `/ftp/` page (no longer read) |
 | `site_settings` | admin-edited value (`contact_recipients`) |
 | `portfolio_items` | Our Work entry: the `/services/` grid and its `/portfolio/<slug>/` page |
 | `schema_migrations` | migration file applied by `bin/migrate.mjs` |
-
-**Two status columns on `ftp_uploads`, not one.** `upload_status` covers the
-files reaching the bucket; `delivery_status` covers the rep being told. Files
-safe in storage with the notification lost is recoverable and has to look
-different from a clean success. A row still reading `receiving` or `pending`
-means the handler died mid-flight, which is a different fault from `failed`.
 
 **A database failure never costs a submission either.** Every helper in
 `src/lib/submissions.ts` swallows its own error and reports it on an
@@ -133,27 +127,22 @@ needed to answer an enquiry. `country` came from Cloudflare's `cf-ipcountry`
 header, which Railway does not set, so it is empty on Railway; user agent is
 still recorded.
 
-**The bucket is private**, so the rep's email carries a presigned download link
-per file, valid for seven days (the SigV4 maximum). After that the file is
-still in the bucket — open the Bucket in Railway → Files.
+**The FTP upload page was removed** (`/ftp/` now 301s to `/contact/`). Past
+uploads stay in the bucket and in `ftp_uploads`, and `/admin/uploads/` still
+lists and downloads them.
 
 Astro's same-origin check rejects a cross-site `POST` with `403 Cross-site POST
 form submissions are forbidden`. That is expected, and testing with `curl`
 needs an `Origin` header. Behind Railway it only works because `server.mjs`
 marks the request as HTTPS when Railway's edge says so — see Hosting below.
-Both forms post to a **trailing-slash** action (`/api/contact/`).
+The form posts to a **trailing-slash** action (`/api/contact/`).
 
-### /admin/: the client edits the reps, the contact recipients and Our Work
+### /admin/: the client edits the contact recipients and Our Work
 
-`/admin/` (on demand, signed in with `ADMIN_PASSWORD`) edits three things that
+`/admin/` (on demand, signed in with `ADMIN_PASSWORD`) edits two things that
 used to need a developer:
 
-- **The /ftp/ "Your Rep" list** — add, rename, reorder, remove. The rep a
-  customer picks is the one emailed their files. `/ftp/` stays prerendered
-  with the built-in list (`DEFAULT_REPS` in `src/lib/settings.ts`) and swaps
-  in the live list from `/api/reps/` on load; `/api/ftp/` validates against
-  the same table. The last rep cannot be removed.
-- **Where /contact/ enquiries go** (also CC'd on file uploads). Until a list
+- **Where /contact/ enquiries go.** Until a list
   is saved there, `CONTACT_TO` still applies, so deploying this changed nothing.
 - **Our Work** (`/admin/work/`) — add, edit, reorder and remove entries, like
   blog posts: title, Exterior/Interior, description, one image. Each entry is
@@ -166,7 +155,7 @@ used to need a developer:
   in `/media`.
 
 Edits apply immediately, with no rebuild. If Postgres is unreachable the
-forms fall back to the built-in reps and `CONTACT_TO`, and the admin says it
+contact form falls back to `CONTACT_TO`, and the admin says it
 cannot save. Login is one shared password with a signed, `SameSite=Strict`
 cookie (12 hours), and ten wrong attempts lock that address out for 15
 minutes. `/admin/` is noindexed on every host, production included.
@@ -479,10 +468,9 @@ npm run build && grep -rE 'boldeimaging\.com/wp-content' dist | head
 
 ### Forms
 
-`/contact/` and `/ftp/` post to `/api/contact/` and `/api/ftp/`. Both endpoints
-validate the submission, record it, and then need configuration to deliver
-it — see the variables table under Deploying. Until those are set each
-endpoint answers `503` with a message the form shows the visitor, naming the
+`/contact/` posts to `/api/contact/`. The endpoint validates the submission,
+records it, and then needs configuration to deliver it — see the variables
+table under Deploying. Until those are set it answers `503` with a message the form shows the visitor, naming the
 phone number and email address instead; it never accepts a submission it
 cannot deliver. Bad input answers `422` with the specific problem.
 
@@ -503,9 +491,8 @@ a two-file upload stored with SigV4-signed PUTs and recorded one row each,
   header, `#363636` "Be BolDe.", `#454545` galleries band, `#303030`
   copyright). That is Elementor drift on the original, not a mistake to tidy;
   collapsing them into one token would be a visible change.
-- **The FTP submit button is the theme's ghost button** (1px `#c36`), not a
-  filled one — hello-elementor's link colour showing through an unstyled
-  button. Same for the one inline "contact page" link on the home page.
+- **The home page's inline "contact page" link is unstyled** — hello-elementor's
+  link colour showing through, as on the original.
 - **The flip boxes fade, they do not flip.** The widget is set to `fade`.
 - **The header's left third is empty**, as on the original.
 - **The header is transparent only on the home page.** Every other page on the
