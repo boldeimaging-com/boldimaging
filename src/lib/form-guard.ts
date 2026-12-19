@@ -1,5 +1,5 @@
 /**
- * What both public forms (/api/contact and /api/ftp) check before they
+ * What the public contact form (/api/contact) checks before they
  * record or send anything.
  *
  * Turnstile: the form carries `cf-turnstile-response` (the widget on the
@@ -31,14 +31,6 @@ export const formToken = (form: FormData) => {
   const token = form.get('cf-turnstile-response');
   return typeof token === 'string' ? token : null;
 };
-
-/**
- * The token the page sent in the x-turnstile-token header. A token lasts five
- * minutes, and a large upload can take longer than that to arrive, so the FTP
- * form sends it here: it is checked before the body is read (the Node adapter
- * streams the body, so this runs as the upload starts, not after it ends).
- */
-export const headerToken = (request: Request) => request.headers.get('x-turnstile-token');
 
 export async function turnstile(
   request: Request,
