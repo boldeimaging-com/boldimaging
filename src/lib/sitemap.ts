@@ -110,5 +110,5 @@ export function xml(body: string): Response {
 
 /** `Astro.site` is set in astro.config.mjs; the fallback keeps types honest. */
 export function originOf(site: URL | undefined): string {
-  return (site ?? new URL('https://boldeimaging.com')).origin;
+  return (site ?? new URL('https://www.boldeimaging.com')).origin;
 }
