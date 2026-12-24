@@ -21,7 +21,17 @@ export interface Verification {
   content: string;
 }
 
-const SITE_URL = 'https://boldeimaging.com';
+/**
+ * The production origin the structured data and og:image name: the host the
+ * production canonicals and sitemaps use (www, via SITE_URL on Railway).
+ *
+ * Not the bare apex: on 2026-12-16 https://boldeimaging.com/ 301'd to
+ * https://www.boldeimaging.com, but every deeper apex path (e.g.
+ * /media/2021/04/tribute14.jpg) returned 404, so the apex og:image, logo and
+ * @id URLs were unreachable for scrapers and disagreed with the canonicals.
+ * If the canonical host ever moves to the apex, change this with it.
+ */
+const SITE_URL = 'https://www.boldeimaging.com';
 
 /**
  * Absolute, because Open Graph consumers do not resolve relative URLs. It has
