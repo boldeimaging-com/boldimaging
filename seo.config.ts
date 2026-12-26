@@ -21,7 +21,7 @@ export interface Verification {
   content: string;
 }
 
-const SITE_URL = 'https://boldeimaging.com';
+const SITE_URL = 'https://www.boldeimaging.com';
 
 /**
  * Absolute, because Open Graph consumers do not resolve relative URLs. It has
