@@ -21,7 +21,9 @@ export interface Verification {
   content: string;
 }
 
-const SITE_URL = 'https://boldeimaging.com';
+// The www host: it is what the canonicals use, and the only one that serves /media/ (the bare
+// domain answers 404 for everything but the home page).
+const SITE_URL = 'https://www.boldeimaging.com';
 
 /**
  * Absolute, because Open Graph consumers do not resolve relative URLs. It has
