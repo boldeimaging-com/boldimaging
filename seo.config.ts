@@ -21,7 +21,9 @@ export interface Verification {
   content: string;
 }
 
-const SITE_URL = 'https://boldeimaging.com';
+// The www host is the one the site is served from and canonicalises to, so the
+// structured data and share image have to name it too (bare domain until 2027-01-01).
+const SITE_URL = 'https://www.boldeimaging.com';
 
 /**
  * Absolute, because Open Graph consumers do not resolve relative URLs. It has
